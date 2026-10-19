@@ -75,26 +75,45 @@ public actor HomelabMonitor {
     do {
       let (bytes, response) = try await session.bytes(
         for: URLRequest(url: ServerURL.metricsRequest(url, includeGPU: includeGPU)))
-      guard let http = response as? HTTPURLResponse else {
-        return .failure(.other("Not an HTTP response"))
-      }
-      guard (200..<300).contains(http.statusCode) else {
-        return .failure(.httpStatus(http.statusCode))
-      }
-      guard http.expectedContentLength <= Int64(Self.maximumBodySize) else {
-        return .failure(.bodyTooLarge)
-      }
+      let result = await Self.metrics(from: bytes, response: response)
+      await Self.finish(bytes)
+      return result
+    } catch {
+      return .failure(Self.failureReason(for: error))
+    }
+  }
+
+  private static func metrics(
+    from bytes: URLSession.AsyncBytes, response: URLResponse
+  ) async -> Result<NodeMetrics, FailureReason> {
+    guard let http = response as? HTTPURLResponse else {
+      return .failure(.other("Not an HTTP response"))
+    }
+    guard (200..<300).contains(http.statusCode) else {
+      return .failure(.httpStatus(http.statusCode))
+    }
+    guard http.expectedContentLength <= Int64(maximumBodySize) else {
+      return .failure(.bodyTooLarge)
+    }
+    do {
       var body: [UInt8] = []
       for try await byte in bytes {
         body.append(byte)
-        guard body.count <= Self.maximumBodySize else { return .failure(.bodyTooLarge) }
+        guard body.count <= maximumBodySize else { return .failure(.bodyTooLarge) }
       }
       let metrics = NodeMetrics(samples: PrometheusText.parse(body))
       guard metrics.isNodeExporter else { return .failure(.notNodeExporter) }
       return .success(metrics)
     } catch {
-      return .failure(Self.failureReason(for: error))
+      return .failure(failureReason(for: error))
     }
+  }
+
+  private static func finish(_ bytes: URLSession.AsyncBytes) async {
+    bytes.task.cancel()
+    do {
+      for try await _ in bytes {}
+    } catch {}
   }
 
   private static func failureReason(for error: Error) -> FailureReason {
