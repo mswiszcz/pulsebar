@@ -117,10 +117,7 @@ public actor HomelabMonitor {
   }
 
   private static func failureReason(for error: Error) -> FailureReason {
-    let nsError = error as NSError
-    if String(describing: nsError.userInfo["_NSURLErrorNWPathKey"]).contains(localNetworkMarker) {
-      return .localNetworkDenied
-    }
+    if isLocalNetworkDenied(error as NSError) { return .localNetworkDenied }
     guard let urlError = error as? URLError else { return .other(error.localizedDescription) }
     switch urlError.code {
     case .timedOut:
@@ -131,5 +128,10 @@ public actor HomelabMonitor {
     default:
       return .other(error.localizedDescription)
     }
+  }
+
+  private static func isLocalNetworkDenied(_ error: NSError) -> Bool {
+    String(describing: error.userInfo["_NSURLErrorNWPathKey"]).contains(localNetworkMarker)
+      || error.underlyingErrors.contains { isLocalNetworkDenied($0 as NSError) }
   }
 }
