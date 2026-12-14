@@ -17,6 +17,7 @@ struct PulsebarApp: App {
     MenuBarExtra {
       PopoverView(
         model: store.panel, expandedApp: $store.expandedApp,
+        stopLeftovers: store.stopLeftovers,
         onVisibilityChange: {
           store.isPopoverOpen = $0
           cards.setOpen($0)

@@ -10,6 +10,8 @@ final class StatsStore {
   private static let snapshotInterval = 30.0
   private static let dockerInterval = 15.0
   private static let growthThreshold: UInt64 = 500 * 1_048_576
+  private static let leftoverInterval: Duration = .seconds(30)
+  private static let stopGrace: Duration = .seconds(5)
 
   private(set) var panel = PanelModel()
   var expandedApp: AppIdentity?
@@ -28,6 +30,8 @@ final class StatsStore {
   @ObservationIgnored private let dockerMonitor = DockerMonitor()
   @ObservationIgnored private let homelab = HomelabMonitor()
   @ObservationIgnored private let notifier = PressureNotifier()
+  @ObservationIgnored private let leftoverScanner = LeftoverScanner()
+  @ObservationIgnored private var stoppedLeftovers: Set<ProcessID> = []
   @ObservationIgnored private var snapshots = RingBuffer<[AppIdentity: UInt64]>(capacity: 20)
   @ObservationIgnored private var lastSnapshot: Double?
   @ObservationIgnored private var lastDockerPoll: Double?
@@ -43,6 +47,7 @@ final class StatsStore {
     }
     Task { await run() }
     Task { await pollDocker() }
+    Task { await scanLeftovers() }
     startHomelab()
     NotificationCenter.default.addObserver(
       forName: UserDefaults.didChangeNotification, object: nil, queue: .main
@@ -54,6 +59,33 @@ final class StatsStore {
 
   func requestNotificationAuthorization() {
     Task { await notifier.requestAuthorizationIfNeeded() }
+  }
+
+  func stopLeftovers() {
+    let ids = panel.leftovers.flatMap(\.processes).map(\.id)
+    guard !ids.isEmpty, !panel.isStoppingLeftovers else { return }
+    panel.isStoppingLeftovers = true
+    stoppedLeftovers = Set(ids)
+    Task {
+      await leftoverScanner.stop(ids)
+      try? await Task.sleep(for: Self.stopGrace)
+      await refreshLeftovers()
+      panel.isStoppingLeftovers = false
+    }
+  }
+
+  private func scanLeftovers() async {
+    while !Task.isCancelled {
+      await refreshLeftovers()
+      try? await Task.sleep(for: Self.leftoverInterval, tolerance: .seconds(5))
+    }
+  }
+
+  private func refreshLeftovers() async {
+    let groups = await leftoverScanner.scan()
+    panel.leftovers = groups
+    stoppedLeftovers.formIntersection(groups.flatMap(\.processes).map(\.id))
+    panel.leftoverSurvivors = stoppedLeftovers.count
   }
 
   private func run() async {

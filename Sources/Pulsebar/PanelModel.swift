@@ -7,4 +7,7 @@ struct PanelModel {
   var growthMinutes = 0
   var docker: DockerState = .unknown
   var servers: [ServerSnapshot] = []
+  var leftovers: [LeftoverGroup] = []
+  var leftoverSurvivors = 0
+  var isStoppingLeftovers = false
 }

@@ -145,6 +145,23 @@ Docker's row lists running containers with memory and CPU, read from the Docker 
 - **CPU** is the change in container CPU time between two polls, as a share of all host cores like the app rows. `docker stats` shows the same value as a percentage of one core.
 - Polled every 15 s, on its own task, only while the panel is open or Docker is a top app. Opening the panel polls right away when the last poll is older than 15 s. If the socket doesn't answer, the row says "Docker not reachable".
 
+### Leftover processes
+
+A **leftover** is one of your processes whose working directory no longer exists, or now sits in `~/.Trash`. Typically a dev server (`vite`, `astro dev`, `tsx watch`, `python -m http.server`) started in a git worktree that was deleted without stopping it.
+
+Every 30 s Pulsebar reads each process's working directory (`proc_pidinfo(PROC_PIDVNODEPATHINFO)`, which keeps the old path of a deleted directory) and checks it on disk. When there are leftovers, a line appears below the apps list:
+
+```
+⚠ 31 leftover processes · 1.4 GB        Stop all
+  Folder deleted: chat-typography (6), lp-v (4), live-board (2) …
+```
+
+- Click the line to list them by former directory, with command, uptime and memory. Interpreters and paths are dropped from the command: `node …/node_modules/.bin/vite --port 5199` reads `vite --port 5199`.
+- **Stop all** asks "Stop 31?" inline, then sends each process `SIGTERM`, the same as a plain `kill`. A pid whose start time changed since the scan (reused by a new process) is skipped. Nothing is force-killed.
+- 5 s later Pulsebar scans again. Processes that ignored the signal stay listed and the caption says "N didn't stop".
+
+The line is hidden when there are none. The menu bar label and notifications ignore leftovers.
+
 ## Pressure alerts
 
 When the pressure level rises to warning or critical and stays there for 10 s, Pulsebar posts a notification that names the culprit:
@@ -277,8 +294,8 @@ Plain `http://` is allowed, because Pulsebar only fetches URLs you typed in Sett
 
 | Path | Contents |
 | --- | --- |
-| `Sources/PulsebarKit` | Pure logic (app grouping, rates, app aggregation and culprit list, memory math, CPU ticks, procargs and process role parsing, path abbreviation, memory growth, pressure alarm and alert text, Docker API and HTTP parsing, history ring buffer, track scale), the samplers, the Docker client and the `Stats` model |
-| `Sources/Pulsebar` | SwiftUI `MenuBarExtra` app, timeline panel (tracks, memory composition, expandable apps list), menu bar label, Settings, login item and notifications |
+| `Sources/PulsebarKit` | Pure logic (app grouping, rates, app aggregation and culprit list, memory math, CPU ticks, procargs and process role parsing, path abbreviation, memory growth, leftover detection and grouping, pressure alarm and alert text, Docker API and HTTP parsing, history ring buffer, track scale), the samplers, the leftover scanner, the Docker client and the `Stats` model |
+| `Sources/Pulsebar` | SwiftUI `MenuBarExtra` app, timeline panel (tracks, memory composition, expandable apps list, leftover processes), menu bar label, Settings, login item and notifications |
 | `Tests/PulsebarKitTests` | swift-testing tests for the pure logic |
 | `Support/Info.plist` | Bundle metadata used by `make build` |
 | `docs/design-contract.md` | The approved design direction for the panel |

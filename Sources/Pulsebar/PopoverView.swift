@@ -5,6 +5,7 @@ import SwiftUI
 struct PopoverView: View {
   let model: PanelModel
   @Binding var expandedApp: AppIdentity?
+  var stopLeftovers: () -> Void = {}
   var onVisibilityChange: (Bool) -> Void = { _ in }
   var onWindowChange: (NSWindow?) -> Void = { _ in }
 
@@ -39,6 +40,12 @@ struct PopoverView: View {
         AppsList(
           apps: apps, details: stats?.processes.details ?? [:], growth: model.growth,
           growthMinutes: model.growthMinutes, docker: model.docker, expanded: $expandedApp)
+      }
+      if !model.leftovers.isEmpty {
+        Divider()
+        LeftoversSection(
+          groups: model.leftovers, survivors: model.leftoverSurvivors,
+          isStopping: model.isStoppingLeftovers, stop: stopLeftovers)
       }
       Divider()
       HStack {
